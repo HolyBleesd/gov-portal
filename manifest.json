@@ -1,0 +1,42 @@
+{
+  "name": "Government State of San-Andreas",
+  "short_name": "Government",
+  "description": "Офіційний портал уряду штату San-Andreas",
+  "start_url": "/index.php",
+  "display": "standalone",
+  "background_color": "#0E0E11",
+  "theme_color": "#0E0E11",
+  "orientation": "portrait-primary",
+  "lang": "uk",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Новини",
+      "url": "/index.php",
+      "description": "Останні новини"
+    },
+    {
+      "name": "Постанови",
+      "url": "/decrees.php",
+      "description": "Офіційні постанови"
+    },
+    {
+      "name": "Мій профіль",
+      "url": "/profile.php",
+      "description": "Особистий кабінет"
+    }
+  ]
+}
