@@ -55,7 +55,7 @@ if (isLoggedIn()) {
 
 $canApprove = !$isFormerCaseCreator && $reviewRoute === 'prosecutor' && (canPostDecree($pdo, 'prosecutor') || $isGenPros);
 $canJudge = !$isFormerCaseCreator && $reviewRoute === 'court' && isCourtJudge();
-$canExecute = !$isFormerCaseCreator && !empty($w['judge_id']) && (isGovernor() || canPostDecree($pdo, 'fib') || canPostDecree($pdo, 'lspd') || canPostDecree($pdo, 'lscsd') || canPostDecree($pdo, 'prosecutor'));
+$canExecute = !$isFormerCaseCreator && ((!empty($w['judge_id']) && $reviewRoute === 'court') || (!empty($w['prosecutor_id']) && $reviewRoute === 'prosecutor')) && (isGovernor() || canPostDecree($pdo, 'fib') || canPostDecree($pdo, 'lspd') || canPostDecree($pdo, 'lscsd') || canPostDecree($pdo, 'prosecutor'));
 
 $canView = $isRequester || $canApprove || $canJudge || $canExecute;
 if (!$canView) { court_render_access_page('Доступ до ордера обмежено', 'Відомості ордера доступні заявнику, суду, прокуратурі та уповноваженому відомству.', 403, 'warrants.php', 'До реєстру ордерів'); }
@@ -74,8 +74,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check($_POST['csrf'] ?? null) 
     if ($reviewRoute === 'prosecutor' && in_array($action, ['prosecutor_approve','prosecutor_reject'], true) && $canApprove && $w['status'] === 'pending') {
         $newStatus = $action === 'prosecutor_approve' ? 'approved' : 'rejected';
         if ($newStatus === 'rejected' && $comment === '') { http_response_code(422); die('Для відмови зазначте обґрунтування.'); }
-        $st=$pdo->prepare("UPDATE warrants SET status=?,prosecutor_id=?,prosecutor_comment=?,prosecutor_at=NOW() WHERE id=? AND status='pending' AND review_route='prosecutor'");
-        $st->execute([$newStatus,$currentUid,$comment,$id]);
+        $hours=max(1,min(720,(int)($_POST['hours']??24)));
+        $expires=$newStatus==='approved'?date('Y-m-d H:i:s',time()+$hours*3600):null;
+        $st=$pdo->prepare("UPDATE warrants SET status=?,prosecutor_id=?,prosecutor_comment=?,prosecutor_at=NOW(),expires_at=?,exec_agencies=? WHERE id=? AND status='pending' AND review_route='prosecutor'");
+        $st->execute([$newStatus,$currentUid,$comment,$expires,$newStatus==='approved'?'prosecutor':'',$id]);
         if ($st->rowCount() !== 1) { http_response_code(409); die('Запит уже розглянуто. Оновіть сторінку.'); }
         if (!empty($w['case_id'])) recordCriminalCaseDocument($pdo,(int)$w['case_id'],$newStatus==='approved'?'warrant_prosecutor_approved':'warrant_prosecutor_rejected',$newStatus==='approved'?'Прокуратура видала ордер':'Прокуратура відхилила запит','Рішення прокуратури щодо ордера на '.$w['target_name'].'. Обґрунтування: '.($comment?:$w['reason']),$currentUid,'Заявник','warrant',$id);
         notify($pdo,(int)$w['requested_by'],'warrant_status',$newStatus==='approved'?'Ордер видано прокуратурою':'Ордер відхилено прокуратурою',$w['target_name'],'warrant_view.php?id='.$id);
@@ -97,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check($_POST['csrf'] ?? null) 
         if($st->rowCount()!==1){http_response_code(409);die('Запит уже розглянуто. Оновіть сторінку.');}
         if(!empty($w['case_id']))recordCriminalCaseDocument($pdo,(int)$w['case_id'],$newStatus==='approved'?'warrant_judge_approved':'warrant_judge_rejected',$newStatus==='approved'?'Суд видав ордер':'Суд відмовив у видачі ордера','Судове рішення щодо '.$w['target_name'].'. Обґрунтування: '.($comment?:$w['reason']),$currentUid,'Заявник','warrant',$id);
         notify($pdo,(int)$w['requested_by'],$newStatus==='approved'?'Ордер затверджено судом':'У видачі ордера відмовлено',$w['target_name'],'warrant_view.php?id='.$id);
-    } elseif ($action==='execute' && $canExecute && $w['status']==='approved' && !empty($w['judge_id']) && !empty($w['expires_at']) && strtotime($w['expires_at'])>time()) {
+    } elseif ($action==='execute' && $canExecute && $w['status']==='approved' && (!empty($w['judge_id']) || ($reviewRoute==='prosecutor' && !empty($w['prosecutor_id']))) && !empty($w['expires_at']) && strtotime($w['expires_at'])>time()) {
         $agency=(string)(agency_slug_for_user($pdo,$currentUid)??'');
         $allowed=array_filter(array_map('trim',explode(',',(string)$w['exec_agencies'])));
         if(!in_array($agency,$allowed,true)) {http_response_code(403);die('Ваше відомство не зазначене в ордері.');}
@@ -136,12 +138,16 @@ require 'includes/header.php';
     .wv-doc-border { position: absolute; inset: 15px; border: 2px solid #1a1a1a; pointer-events: none; z-index: 1; }
     .wv-doc-border::before { content: ''; position: absolute; inset: 6px; border: 1px solid #C9962B; }
     
-    .wv-doc-watermark {
-        position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-35deg);
-        font-size: 9rem; font-weight: 900; color: rgba(0,0,0,0.03);
-        pointer-events: none; text-transform: uppercase; white-space: nowrap;
-        z-index: 0; letter-spacing: 10px; font-family: sans-serif;
-    }
+    .wv-doc-watermark { display:none !important; }
+    .wv-document { background-color:#fffdf7; background-image:radial-gradient(ellipse at 50% 12%,rgba(190,160,91,.09),transparent 42%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cg fill='none' stroke='%23b79a5a' stroke-opacity='.12' stroke-width='1'%3E%3Cpath d='M110 10c17 25 37 25 62 0-5 30 8 50 38 62-30 12-43 32-38 62-25-25-45-25-62 0-17-25-37-25-62 0 5-30-8-50-38-62 30-12 43-32 38-62 25 25 45 25 62 0Z'/><circle cx='110' cy='110' r='48'/><circle cx='110' cy='110' r='34'/><path d='M110 54v112M54 110h112M70 70l80 80M150 70l-80 80'/></g%3E%3C/svg%3E"); background-size:auto,220px 220px; }
+    .wv-document:after { content:''; position:absolute; inset:24px; border:1px solid rgba(183,154,90,.24); pointer-events:none; z-index:1; }
+    .wv-doc-head { border-bottom:2px solid #b79a5a; }
+    .wv-doc-title h1 { letter-spacing:7px; }
+    .wv-doc-block { background:rgba(255,255,255,.72); border-left-color:#b79a5a; border-top:1px solid rgba(183,154,90,.22); }
+    .wv-doc-footer { border-top-color:#b79a5a; }
+    .wv-doc-stamp { display:flex; flex-direction:column; align-items:center; gap:4px; }
+    .wv-doc-stamp img { width:122px; height:122px; }
+
 
     .wv-doc-head { text-align: center; position: relative; z-index: 2; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #ccc; }
     .wv-doc-head img { width: 90px; height: 90px; object-fit: contain; margin-bottom: 15px; }
@@ -316,10 +322,10 @@ require 'includes/header.php';
                         </div>
                     <?php endif; ?>
                 </div>
-                <?php if ($w['judge_name'] || $w['pros_name']): ?>
-                <div class="wv-doc-stamp">
-                    <img src="<?= htmlspecialchars($warrantSeal, ENT_QUOTES, 'UTF-8') ?>" alt="Печатка <?= htmlspecialchars($warrantIssuerMeta['title'] ?? 'уповноваженого органу', ENT_QUOTES, 'UTF-8') ?>">
-                </div>
+                <?php if ($reviewRoute === 'prosecutor' && !empty($w['prosecutor_id']) && $warrantSeal !== ''): ?>
+                    <div class="wv-doc-stamp"><img src="<?= htmlspecialchars($warrantSeal, ENT_QUOTES, 'UTF-8') ?>" alt="Official Prosecutor seal"><small>OFFICE OF THE PROSECUTOR</small></div>
+                <?php elseif ($reviewRoute === 'court' && !empty($w['judge_id']) && $warrantSeal !== ''): ?>
+                    <div class="wv-doc-stamp"><img src="<?= htmlspecialchars($warrantSeal, ENT_QUOTES, 'UTF-8') ?>" alt="Official Court seal"><small>COURT OF SAN ANDREAS</small></div>
                 <?php endif; ?>
             </div>
         </article>
@@ -380,6 +386,7 @@ require 'includes/header.php';
                 <form method="POST" class="wv-form">
                     <input type="hidden" name="csrf" value="<?= csrf_token() ?>">
                     <textarea name="comment" placeholder="Grounds for the decision..." required></textarea>
+                    <p style="font-size:.85rem;color:var(--text-muted);">Validity (hours):</p><input type="number" name="hours" value="24" min="1" max="720">
                     <button type="submit" name="action" value="prosecutor_approve" class="wv-btn approve">Issue Warrant</button>
                     <button type="submit" name="action" value="prosecutor_reject" class="wv-btn reject">Reject Request</button>
                 </form>
@@ -409,7 +416,7 @@ require 'includes/header.php';
             </div>
         <?php endif; ?>
 
-        <?php if (!$caseReadOnly && $w['status'] === 'approved' && !empty($w['judge_id']) && $canExecute): ?>
+        <?php if (!$caseReadOnly && $w['status'] === 'approved' && (!empty($w['judge_id']) || ($reviewRoute === 'prosecutor' && !empty($w['prosecutor_id']))) && $canExecute): ?>
             <div class="wv-card" style="border-color: rgba(59,130,246,0.3);">
                 <h3 style="color: #3b82f6;">Виконання</h3>
                 <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.8rem;">Ордер дійсний до <?= date('d.m.Y H:i', strtotime($w['expires_at'])) ?>.</p>
