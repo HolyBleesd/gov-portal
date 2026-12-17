@@ -59,7 +59,16 @@ if (!function_exists('ensureCriminalCaseWorkflowSchema')) {
 
     function recordCriminalCaseDocument(PDO $pdo, int $caseId, string $type, string $title, string $body, ?int $actorId = null, ?string $recipient = null, ?string $relatedType = null, ?int $relatedId = null): ?array
     {
-        ensureCriminalCaseWorkflowSchema($pdo);
+        // Schema migrations execute MySQL DDL and may implicitly commit an active
+        // transaction. The schema is prepared by the page before business writes.
+        if (!$pdo->inTransaction()) {
+            ensureCriminalCaseWorkflowSchema($pdo);
+        } else {
+            $ready = $pdo->query("SHOW TABLES LIKE 'criminal_case_documents'")->fetchColumn();
+            if (!$ready) {
+                throw new RuntimeException('Таблиця матеріалів справи не підготовлена до початку транзакції.');
+            }
+        }
         $actorName = 'Системний запис';
         if ($actorId) {
             $stmt = $pdo->prepare('SELECT username FROM users WHERE id=? LIMIT 1');
