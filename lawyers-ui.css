@@ -246,3 +246,18 @@
 
 .law-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}.law-metrics>div{display:grid;gap:5px;padding:15px 16px;border:1px solid var(--border-light);border-radius:12px;background:var(--bg-panel)}.law-metrics span{color:var(--text-muted);font-size:.68rem;font-weight:700}.law-metrics strong{color:var(--text-main);font-size:1.75rem;font-weight:850;font-variant-numeric:tabular-nums}.law-metrics .is-pending{border-color:rgba(193,151,73,.3);background:rgba(193,151,73,.06)}.law-metrics .is-pending strong{color:#b18437}
 @media(max-width:700px){.law-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* GOVERNMENT design-system alignment: charcoal + royal blue */
+.law-hero{background:radial-gradient(circle at 88% 8%,var(--accent-soft-2),transparent 31%),linear-gradient(115deg,var(--navy),var(--navy-2));border:1px solid rgba(255,255,255,.1);box-shadow:var(--shadow-md)}
+.law-hero:after{color:var(--accent-light);opacity:.1}
+.law-hero p{color:var(--on-navy-muted)}
+.law-view-switch a.active{background:var(--accent-soft);color:var(--accent-light)}
+.law-card{background:var(--bg-panel);border-color:var(--border-light);box-shadow:var(--shadow-sm)}
+.law-card:hover{border-color:var(--accent-ring);box-shadow:var(--shadow-md)}
+.law-license{background:var(--bg-card)}
+.law-pec-link{border-color:var(--accent-ring);background:var(--accent-soft);color:var(--accent-light)!important}
+.law-form-card{background:var(--bg-panel);border-color:var(--border-light)}
+.law-form-card h2{background:var(--bg-surface)}
+.law-metrics>div{background:var(--bg-panel);border-color:var(--border-light);box-shadow:var(--shadow-sm)}
+.law-metrics .is-pending{border-color:var(--accent-ring);background:var(--accent-soft)}
+.law-metrics .is-pending strong{color:var(--accent-light)}
