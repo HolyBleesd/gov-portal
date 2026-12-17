@@ -4,6 +4,9 @@ require_once __DIR__ . '/includes/court_docket.php';
 require_once __DIR__ . '/includes/decree_execution.php';
 require_once __DIR__ . '/includes/criminal_case_workflow.php';
 ensureCriminalCaseWorkflowSchema($pdo);
+if (!$pdo->query("SHOW COLUMNS FROM warrants LIKE 'review_route'")->fetch()) {
+    $pdo->exec("ALTER TABLE warrants ADD COLUMN review_route VARCHAR(16) NOT NULL DEFAULT 'court'");
+}
 require_once __DIR__ . '/includes/criminal_case_workflow.php';
 
 if (!isLoggedIn()) { header("Location: auth.php?mode=login"); exit; }
@@ -26,14 +29,11 @@ $stmt = $pdo->prepare("SELECT w.*,
 $stmt->execute([$id]);
 $w = $stmt->fetch();
 if (!$w) { die("Ордер не знайдено."); }
-$warrantIssuerSlug = !empty($w['prosecutor_id']) ? 'prosecutor' : 'court';
+$reviewRoute = in_array(($w['review_route'] ?? 'court'), ['court','prosecutor'], true) ? (string)($w['review_route'] ?? 'court') : 'court';
+$warrantIssuerSlug = $reviewRoute;
 $warrantIssuerMeta = agency_meta($warrantIssuerSlug);
-$warrantIssuerTitle = $warrantIssuerSlug === 'prosecutor'
-    ? 'OFFICE OF THE PROSECUTOR OF SAN-ANDREAS'
-    : 'COURT OF SAN-ANDREAS';
-$warrantIssuerSubtitle = $warrantIssuerSlug === 'prosecutor'
-    ? 'PROSECUTORIAL WARRANT AUTHORIZATION'
-    : 'JUDICIAL WARRANT AUTHORIZATION';
+$warrantIssuerTitle = $reviewRoute === 'prosecutor' ? 'OFFICE OF THE PROSECUTOR OF SAN ANDREAS' : 'COURT OF SAN ANDREAS';
+$warrantIssuerSubtitle = $reviewRoute === 'prosecutor' ? 'PROSECUTORIAL WARRANT AUTHORIZATION' : 'JUDICIAL WARRANT AUTHORIZATION';
 $warrantSeal = (string)($warrantIssuerMeta['seal'] ?? '');
 $caseReadOnly = ($w['case_status'] ?? null) === 'closed';
 
@@ -53,9 +53,9 @@ if (isLoggedIn()) {
     }
 }
 
-$canApprove  = !$isFormerCaseCreator && (canPostDecree($pdo, 'prosecutor') || isGovernor() || $isGenPros);
-$canJudge    = !$isFormerCaseCreator && (isCourtJudge() || isGovernor());
-$canExecute  = !$isFormerCaseCreator && ($isRequester || isGovernor() || canPostDecree($pdo, 'fib') || canPostDecree($pdo, 'lspd') || canPostDecree($pdo, 'lscsd'));
+$canApprove = !$isFormerCaseCreator && $reviewRoute === 'prosecutor' && (canPostDecree($pdo, 'prosecutor') || $isGenPros);
+$canJudge = !$isFormerCaseCreator && $reviewRoute === 'court' && isCourtJudge();
+$canExecute = !$isFormerCaseCreator && !empty($w['judge_id']) && (isGovernor() || canPostDecree($pdo, 'fib') || canPostDecree($pdo, 'lspd') || canPostDecree($pdo, 'lscsd') || canPostDecree($pdo, 'prosecutor'));
 
 $canView = $isRequester || $canApprove || $canJudge || $canExecute;
 if (!$canView) { court_render_access_page('Доступ до ордера обмежено', 'Відомості ордера доступні заявнику, суду, прокуратурі та уповноваженому відомству.', 403, 'warrants.php', 'До реєстру ордерів'); }
@@ -69,58 +69,47 @@ if (!$caseReadOnly && $w['status'] === 'approved' && $w['expires_at'] && strtoti
 
 /* ====== ОБРОБКА ДІЙ ====== */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check($_POST['csrf'] ?? null) && !$caseReadOnly) {
-    $action  = $_POST['action'] ?? '';
-    $comment = trim($_POST['comment'] ?? '');
-
-    if ($action === 'prosecutor_approve' && $canApprove && $w['status'] === 'pending') {
-        $isFinalApproval = $isGenPros || isGovernor();
-        $hours = max(1, (int)($_POST['hours'] ?? 24));
-        $expiresAt = date('Y-m-d H:i:s', strtotime("+$hours hours"));
-        
-        if ($isFinalApproval) {
-            $pdo->prepare("UPDATE warrants SET status='approved', prosecutor_id=?, prosecutor_comment=?, prosecutor_at=NOW(), judge_id=?, judge_at=NOW(), expires_at=?, exec_agencies='fib,lspd,lscsd,prosecutor' WHERE id=?")
-                ->execute([$currentUid, $comment, $currentUid, $expiresAt, $id]);
-            if (!empty($w['case_id'])) recordCriminalCaseDocument($pdo, (int)$w['case_id'], 'warrant_prosecutor_approved', 'Прокуратура погодила ордер', 'Прокуратура погодила ордер щодо ' . $w['target_name'] . '. Підстави: ' . ($comment ?: $w['reason']), $currentUid, 'Суд та виконавчий орган', 'warrant', $id);
-            notify($pdo, (int)$w['requested_by'], 'warrant_status', 'Ордер затверджено Прокуратурою', $w['target_name'], 'warrant_view.php?id=' . $id);
-        } else {
-            $pdo->prepare("UPDATE warrants SET status='approved', prosecutor_id=?, prosecutor_comment=?, prosecutor_at=NOW() WHERE id=?")
-                ->execute([$currentUid, $comment, $id]);
-            if (!empty($w['case_id'])) recordCriminalCaseDocument($pdo, (int)$w['case_id'], 'warrant_prosecutor_approved', 'Прокуратура погодила ордер', 'Прокуратура погодила ордер щодо ' . $w['target_name'] . '. Підстави: ' . ($comment ?: $w['reason']), $currentUid, 'Суд', 'warrant', $id);
-            notify($pdo, (int)$w['requested_by'], 'warrant_status', 'Ордер схвалено прокурором', $w['target_name'], 'warrant_view.php?id=' . $id);
-            $judges = usersWithPermission($pdo, 'can_judge_cases');
-            notifyMany($pdo, $judges, 'warrant_request', 'Ордер чекає судді', $w['target_name'], 'warrant_view.php?id=' . $id);
+    $action = (string)($_POST['action'] ?? '');
+    $comment = trim((string)($_POST['comment'] ?? ''));
+    if ($reviewRoute === 'prosecutor' && in_array($action, ['prosecutor_approve','prosecutor_reject'], true) && $canApprove && $w['status'] === 'pending') {
+        $newStatus = $action === 'prosecutor_approve' ? 'approved' : 'rejected';
+        if ($newStatus === 'rejected' && $comment === '') { http_response_code(422); die('Для відмови зазначте обґрунтування.'); }
+        $st=$pdo->prepare("UPDATE warrants SET status=?,prosecutor_id=?,prosecutor_comment=?,prosecutor_at=NOW() WHERE id=? AND status='pending' AND review_route='prosecutor'");
+        $st->execute([$newStatus,$currentUid,$comment,$id]);
+        if ($st->rowCount() !== 1) { http_response_code(409); die('Запит уже розглянуто. Оновіть сторінку.'); }
+        if (!empty($w['case_id'])) recordCriminalCaseDocument($pdo,(int)$w['case_id'],$newStatus==='approved'?'warrant_prosecutor_approved':'warrant_prosecutor_rejected',$newStatus==='approved'?'Прокуратура видала ордер':'Прокуратура відхилила запит','Рішення прокуратури щодо ордера на '.$w['target_name'].'. Обґрунтування: '.($comment?:$w['reason']),$currentUid,'Заявник','warrant',$id);
+        notify($pdo,(int)$w['requested_by'],'warrant_status',$newStatus==='approved'?'Ордер видано прокуратурою':'Ордер відхилено прокуратурою',$w['target_name'],'warrant_view.php?id='.$id);
+    } elseif ($reviewRoute === 'court' && in_array($action,['judge_approve','judge_reject'],true) && $canJudge && $w['status']==='pending' && empty($w['judge_id'])) {
+        $newStatus=$action==='judge_approve'?'approved':'rejected';
+        if ($newStatus==='rejected' && $comment==='') { http_response_code(422); die('Для відмови зазначте обґрунтування.'); }
+        $agencies=[];
+        if ($newStatus==='approved') {
+            $allowed=['fib','lspd','lscsd','usss','san_guard','prosecutor'];
+            $submitted=$_POST['agencies']??[];
+            if(!is_array($submitted))$submitted=[];
+            $agencies=array_values(array_unique(array_filter(array_map('strval',$submitted),static fn($v)=>in_array($v,$allowed,true))));
+            if(!$agencies){http_response_code(422);die('Оберіть хоча б один орган для виконання.');}
         }
+        $hours=max(1,min(720,(int)($_POST['hours']??24)));
+        $expires=$newStatus==='approved'?date('Y-m-d H:i:s',time()+$hours*3600):null;
+        $st=$pdo->prepare("UPDATE warrants SET status=?,judge_id=?,judge_comment=?,judge_at=NOW(),expires_at=?,exec_agencies=? WHERE id=? AND status='pending' AND review_route='court' AND judge_id IS NULL");
+        $st->execute([$newStatus,$currentUid,$comment,$expires,implode(',',$agencies),$id]);
+        if($st->rowCount()!==1){http_response_code(409);die('Запит уже розглянуто. Оновіть сторінку.');}
+        if(!empty($w['case_id']))recordCriminalCaseDocument($pdo,(int)$w['case_id'],$newStatus==='approved'?'warrant_judge_approved':'warrant_judge_rejected',$newStatus==='approved'?'Суд видав ордер':'Суд відмовив у видачі ордера','Судове рішення щодо '.$w['target_name'].'. Обґрунтування: '.($comment?:$w['reason']),$currentUid,'Заявник','warrant',$id);
+        notify($pdo,(int)$w['requested_by'],$newStatus==='approved'?'Ордер затверджено судом':'У видачі ордера відмовлено',$w['target_name'],'warrant_view.php?id='.$id);
+    } elseif ($action==='execute' && $canExecute && $w['status']==='approved' && !empty($w['judge_id']) && !empty($w['expires_at']) && strtotime($w['expires_at'])>time()) {
+        $agency=(string)(agency_slug_for_user($pdo,$currentUid)??'');
+        $allowed=array_filter(array_map('trim',explode(',',(string)$w['exec_agencies'])));
+        if(!in_array($agency,$allowed,true)) {http_response_code(403);die('Ваше відомство не зазначене в ордері.');}
+        if($comment===''){http_response_code(422);die('Додайте звіт про виконання.');}
+        $st=$pdo->prepare("UPDATE warrants SET status='executed',executed_by=?,executed_at=NOW(),execution_note=? WHERE id=? AND status='approved' AND judge_id IS NOT NULL AND expires_at>NOW()");
+        $st->execute([$currentUid,$comment,$id]);
+        if($st->rowCount()!==1){http_response_code(409);die('Ордер уже виконано або він прострочений.');}
+        if(!empty($w['case_id']))recordCriminalCaseDocument($pdo,(int)$w['case_id'],'warrant_executed','Виконання ордера','Ордер щодо '.$w['target_name'].' виконано. '.$comment,$currentUid,'Матеріали справи','warrant',$id);
+    } else {
+        http_response_code(403); die('Дія недоступна для вашої ролі або поточного статусу ордера.');
     }
-    if ($action === 'prosecutor_reject' && $canApprove && $w['status'] === 'pending') {
-        $pdo->prepare("UPDATE warrants SET status='rejected', prosecutor_id=?, prosecutor_comment=?, prosecutor_at=NOW() WHERE id=?")
-            ->execute([$currentUid, $comment, $id]);
-        if (!empty($w['case_id'])) recordCriminalCaseDocument($pdo, (int)$w['case_id'], 'warrant_prosecutor_rejected', 'Прокуратура відхилила ордер', 'Прокуратура відхилила запит щодо ' . $w['target_name'] . '. Підстави: ' . ($comment ?: 'Не зазначено.'), $currentUid, 'Заявник', 'warrant', $id);
-        notify($pdo, (int)$w['requested_by'], 'warrant_status', 'Ордер відхилено прокурором', $w['target_name'], 'warrant_view.php?id=' . $id);
-    }
-    if ($action === 'judge_approve' && $canJudge && $w['status'] === 'approved' && empty($w['judge_id'])) {
-        $hours = max(1, (int)($_POST['hours'] ?? 24));
-        $expiresAt = date('Y-m-d H:i:s', strtotime("+$hours hours"));
-        $agencies = implode(',', array_map('strval', $_POST['agencies'] ?? []));
-        
-        $pdo->prepare("UPDATE warrants SET status='approved', judge_id=?, judge_comment=?, judge_at=NOW(), expires_at=?, exec_agencies=? WHERE id=?")
-            ->execute([$currentUid, $comment, $expiresAt, $agencies, $id]);
-        if (!empty($w['case_id'])) recordCriminalCaseDocument($pdo, (int)$w['case_id'], 'warrant_judge_approved', 'Суд видав ордер', 'Суд видав ордер щодо ' . $w['target_name'] . '. Уповноважені виконавці: ' . $agencies . '. Умови: ' . ($comment ?: $w['reason']), $currentUid, 'Виконавчі органи', 'warrant', $id);
-        notify($pdo, (int)$w['requested_by'], 'warrant_status', 'Ордер затверджено суддею', $w['target_name'], 'warrant_view.php?id=' . $id);
-    }
-    if ($action === 'judge_reject' && $canJudge && $w['status'] === 'approved') {
-        $pdo->prepare("UPDATE warrants SET status='rejected', judge_id=?, judge_comment=?, judge_at=NOW() WHERE id=?")
-            ->execute([$currentUid, $comment, $id]);
-        if (!empty($w['case_id'])) recordCriminalCaseDocument($pdo, (int)$w['case_id'], 'warrant_judge_rejected', 'Суд відмовив у видачі ордера', 'Суд відмовив у видачі ордера щодо ' . $w['target_name'] . '. Підстави: ' . ($comment ?: 'Не зазначено.'), $currentUid, 'Заявник', 'warrant', $id);
-        notify($pdo, (int)$w['requested_by'], 'warrant_status', 'Ордер відхилено суддею', $w['target_name'], 'warrant_view.php?id=' . $id);
-    }
-    if ($action === 'execute' && $canExecute && $w['status'] === 'approved') {
-        $pdo->prepare("UPDATE warrants SET status='executed', executed_by=?, executed_at=NOW(), execution_note=? WHERE id=?")
-            ->execute([$currentUid, $comment, $id]);
-        if (!empty($w['case_id'])) recordCriminalCaseDocument($pdo, (int)$w['case_id'], 'warrant_executed', 'Виконання ордера', 'Ордер щодо ' . $w['target_name'] . ' виконано. Результат: ' . ($comment ?: 'Не додано.'), $currentUid, 'Матеріали справи', 'warrant', $id);
-        notify($pdo, (int)$w['requested_by'], 'warrant_status', 'Ордер виконано', $w['target_name'], 'warrant_view.php?id=' . $id);
-    }
-
-    header("Location: warrant_view.php?id=" . $id); exit;
+    header("Location: warrant_view.php?id=".$id); exit;
 }
 
 $pageTitle = 'Ордер #' . str_pad($id, 4, '0', STR_PAD_LEFT);
@@ -385,41 +374,37 @@ require 'includes/header.php';
         <?php endif; ?>
 
         <!-- ДІЇ -->
-        <?php if (!$caseReadOnly && $w['status'] === 'pending' && $canApprove): ?>
-            <div class="wv-card" style="border-color: rgba(245,158,11,0.3);">
-                <h3 style="color: #f59e0b;">Рішення прокурора</h3>
+        <?php if (!$caseReadOnly && $w['status'] === 'pending' && $reviewRoute === 'prosecutor' && $canApprove): ?>
+            <div class="wv-card" style="border-color:rgba(245,158,11,.3);">
+                <h3 style="color:#f59e0b;">Prosecutorial Decision</h3>
                 <form method="POST" class="wv-form">
                     <input type="hidden" name="csrf" value="<?= csrf_token() ?>">
-                    <textarea name="comment" placeholder="Обґрунтування рішення..."></textarea>
-                    <?php if ($isGenPros || isGovernor()): ?>
-                        <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.5rem;">Термін дії (годин):</p>
-                        <input type="number" name="hours" value="24" min="1" max="720">
-                        <button type="submit" name="action" value="prosecutor_approve" class="wv-btn approve">Затвердити остаточно (без суду)</button>
-                    <?php else: ?>
-                        <button type="submit" name="action" value="prosecutor_approve" class="wv-btn approve">Схвалити та передати судді</button>
-                    <?php endif; ?>
-                    <button type="submit" name="action" value="prosecutor_reject" class="wv-btn reject">Відхилити</button>
+                    <textarea name="comment" placeholder="Grounds for the decision..." required></textarea>
+                    <button type="submit" name="action" value="prosecutor_approve" class="wv-btn approve">Issue Warrant</button>
+                    <button type="submit" name="action" value="prosecutor_reject" class="wv-btn reject">Reject Request</button>
                 </form>
             </div>
         <?php endif; ?>
 
-        <?php if (!$caseReadOnly && $w['status'] === 'approved' && empty($w['judge_id']) && $canJudge): ?>
-            <div class="wv-card" style="border-color: rgba(16,185,129,0.3);">
-                <h3 style="color: #10b981;">Рішення судді</h3>
+        <?php if (!$caseReadOnly && $w['status'] === 'pending' && $reviewRoute === 'court' && $canJudge): ?>
+            <div class="wv-card" style="border-color:rgba(59,130,246,.3);">
+                <h3 style="color:#60a5fa;">Judicial Decision</h3>
                 <form method="POST" class="wv-form">
                     <input type="hidden" name="csrf" value="<?= csrf_token() ?>">
-                    <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.5rem;">Кому дозволити виконання:</p>
+                    <p style="font-size:.85rem;color:var(--text-muted);">Authorized execution agencies:</p>
                     <div class="wv-checkboxes">
                         <label class="wv-checkbox-label"><input type="checkbox" name="agencies[]" value="fib" checked> FIB</label>
                         <label class="wv-checkbox-label"><input type="checkbox" name="agencies[]" value="lspd" checked> LSPD</label>
                         <label class="wv-checkbox-label"><input type="checkbox" name="agencies[]" value="lscsd" checked> LSCSD</label>
-                        <label class="wv-checkbox-label"><input type="checkbox" name="agencies[]" value="prosecutor"> Прокуратура</label>
+                        <label class="wv-checkbox-label"><input type="checkbox" name="agencies[]" value="usss"> USSS</label>
+                        <label class="wv-checkbox-label"><input type="checkbox" name="agencies[]" value="san_guard"> San Guard</label>
+                        <label class="wv-checkbox-label"><input type="checkbox" name="agencies[]" value="prosecutor"> Prosecutor's Office</label>
                     </div>
-                    <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.5rem;">Термін дії (годин):</p>
+                    <p style="font-size:.85rem;color:var(--text-muted);">Validity (hours):</p>
                     <input type="number" name="hours" value="24" min="1" max="720">
-                    <textarea name="comment" placeholder="Коментар до ордера..."></textarea>
-                    <button type="submit" name="action" value="judge_approve" class="wv-btn approve">Затвердити</button>
-                    <button type="submit" name="action" value="judge_reject" class="wv-btn reject">Відхилити</button>
+                    <textarea name="comment" placeholder="Judicial reasoning and conditions..." required></textarea>
+                    <button type="submit" name="action" value="judge_approve" class="wv-btn approve">Approve Warrant</button>
+                    <button type="submit" name="action" value="judge_reject" class="wv-btn reject">Reject Request</button>
                 </form>
             </div>
         <?php endif; ?>
