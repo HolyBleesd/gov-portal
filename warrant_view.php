@@ -181,8 +181,10 @@ require 'includes/header.php';
     .wv-doc-sign .sig-img-wrap img { max-height: 50px; max-width: 200px; object-fit: contain; }
     .wv-doc-sign .name { font-size: 16px; font-weight: 700; border-bottom: 1px solid #333; padding-bottom: 5px; min-width: 220px; display: inline-block; font-family: 'Times New Roman', serif; }
     
-    .wv-doc-stamp { position: relative; text-align: right; }
-    .wv-doc-stamp img { width: 140px; height: 140px; object-fit: contain; transform: rotate(-8deg); opacity: 0.9; mix-blend-mode: multiply; }
+    .wv-doc-stamp-group { display:flex; align-items:flex-end; justify-content:flex-end; gap:12px; flex-wrap:wrap; }
+    .wv-seal-item { display:flex; flex-direction:column; align-items:center; gap:4px; min-width:105px; }
+    .wv-seal-item img { width:112px; height:112px; object-fit:contain; transform:rotate(-7deg); opacity:.92; mix-blend-mode:multiply; }
+    .wv-seal-item span { font:700 9px/1.2 'Inter',sans-serif; letter-spacing:1px; color:#555; }
     
     /* Статус-печатка (якщо виконано/відхилено) */
     .wv-status-stamp {
@@ -327,11 +329,20 @@ require 'includes/header.php';
                         </div>
                     <?php endif; ?>
                 </div>
-                <?php if ($w['judge_name'] || $w['pros_name']): ?>
-                <div class="wv-doc-stamp">
-                    <img src="<?= htmlspecialchars($warrantSeal, ENT_QUOTES, 'UTF-8') ?>" alt="Печатка <?= htmlspecialchars($warrantIssuerMeta['title'] ?? 'уповноваженого органу', ENT_QUOTES, 'UTF-8') ?>">
+                <div class="wv-doc-stamp-group">
+                    <?php if (!empty($w['prosecutor_id']) && $prosecutorSeal !== ''): ?>
+                        <div class="wv-seal-item prosecutor">
+                            <img src="<?= htmlspecialchars($prosecutorSeal, ENT_QUOTES, 'UTF-8') ?>" alt="Печатка прокуратури">
+                            <span>ПРОКУРАТУРА</span>
+                        </div>
+                    <?php endif; ?>
+                    <?php if (!empty($w['judge_id']) && $courtSeal !== ''): ?>
+                        <div class="wv-seal-item court">
+                            <img src="<?= htmlspecialchars($courtSeal, ENT_QUOTES, 'UTF-8') ?>" alt="Печатка суду">
+                            <span>СУД</span>
+                        </div>
+                    <?php endif; ?>
                 </div>
-                <?php endif; ?>
             </div>
         </article>
 
@@ -386,55 +397,48 @@ require 'includes/header.php';
 
         <!-- ДІЇ -->
         <?php if (!$caseReadOnly && $w['status'] === 'pending' && $canApprove): ?>
-            <div class="wv-card" style="border-color: rgba(245,158,11,0.3);">
-                <h3 style="color: #f59e0b;">Рішення прокурора</h3>
+            <div class="wv-card" style="border-color:rgba(245,158,11,.3);">
+                <h3 style="color:#f59e0b;">Рішення прокуратури</h3>
                 <form method="POST" class="wv-form">
                     <input type="hidden" name="csrf" value="<?= csrf_token() ?>">
                     <textarea name="comment" placeholder="Обґрунтування рішення..."></textarea>
-                    <?php if ($isGenPros || isGovernor()): ?>
-                        <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.5rem;">Термін дії (годин):</p>
-                        <input type="number" name="hours" value="24" min="1" max="720">
-                        <button type="submit" name="action" value="prosecutor_approve" class="wv-btn approve">Затвердити остаточно (без суду)</button>
-                    <?php else: ?>
-                        <button type="submit" name="action" value="prosecutor_approve" class="wv-btn approve">Схвалити та передати судді</button>
-                    <?php endif; ?>
-                    <button type="submit" name="action" value="prosecutor_reject" class="wv-btn reject">Відхилити</button>
+                    <button type="submit" name="action" value="prosecutor_approve" class="wv-btn approve">Погодити та передати судді</button>
+                    <button type="submit" name="action" value="prosecutor_reject" class="wv-btn reject">Відхилити запит</button>
                 </form>
             </div>
         <?php endif; ?>
 
-        <?php if (!$caseReadOnly && $w['status'] === 'approved' && empty($w['judge_id']) && $canJudge): ?>
-            <div class="wv-card" style="border-color: rgba(16,185,129,0.3);">
-                <h3 style="color: #10b981;">Рішення судді</h3>
+        <?php if (!$caseReadOnly && $w['status'] === 'approved' && !empty($w['prosecutor_id']) && empty($w['judge_id']) && $canJudge): ?>
+            <div class="wv-card" style="border-color:rgba(59,130,246,.3);">
+                <h3 style="color:#60a5fa;">Судове рішення</h3>
                 <form method="POST" class="wv-form">
                     <input type="hidden" name="csrf" value="<?= csrf_token() ?>">
-                    <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.5rem;">Кому дозволити виконання:</p>
+                    <p style="font-size:.85rem;color:var(--text-muted);">Органи, уповноважені виконати ордер:</p>
                     <div class="wv-checkboxes">
                         <label class="wv-checkbox-label"><input type="checkbox" name="agencies[]" value="fib" checked> FIB</label>
                         <label class="wv-checkbox-label"><input type="checkbox" name="agencies[]" value="lspd" checked> LSPD</label>
                         <label class="wv-checkbox-label"><input type="checkbox" name="agencies[]" value="lscsd" checked> LSCSD</label>
+                        <label class="wv-checkbox-label"><input type="checkbox" name="agencies[]" value="usss"> USSS</label>
+                        <label class="wv-checkbox-label"><input type="checkbox" name="agencies[]" value="san_guard"> San Guard</label>
                         <label class="wv-checkbox-label"><input type="checkbox" name="agencies[]" value="prosecutor"> Прокуратура</label>
                     </div>
-                    <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.5rem;">Термін дії (годин):</p>
-                    <input type="number" name="hours" value="24" min="1" max="720">
-                    <textarea name="comment" placeholder="Коментар до ордера..."></textarea>
-                    <button type="submit" name="action" value="judge_approve" class="wv-btn approve">Затвердити</button>
-                    <button type="submit" name="action" value="judge_reject" class="wv-btn reject">Відхилити</button>
+                    <p style="font-size:.85rem;color:var(--text-muted);">Строк дії (годин):</p>
+                    <input type="number" name="hours" value="24" min="1" max="720" required>
+                    <textarea name="comment" placeholder="Мотиви та умови судового рішення..."></textarea>
+                    <button type="submit" name="action" value="judge_approve" class="wv-btn approve">Затвердити ордер</button>
+                    <button type="submit" name="action" value="judge_reject" class="wv-btn reject">Відмовити у видачі</button>
                 </form>
             </div>
         <?php endif; ?>
 
-        <?php if (!$caseReadOnly && $w['status'] === 'approved' && !empty($w['judge_id']) && $canExecute): ?>
-            <div class="wv-card" style="border-color: rgba(59,130,246,0.3);">
-                <h3 style="color: #3b82f6;">Виконання</h3>
-                <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:0.8rem;">Ордер дійсний до <?= date('d.m.Y H:i', strtotime($w['expires_at'])) ?>.</p>
+        <?php if (!$caseReadOnly && $w['status'] === 'approved' && !empty($w['judge_id']) && $canExecute && !empty($w['expires_at']) && strtotime($w['expires_at']) > time()): ?>
+            <div class="wv-card" style="border-color:rgba(16,185,129,.3);">
+                <h3 style="color:#10b981;">Виконання ордера</h3>
+                <p style="font-size:.85rem;color:var(--text-muted);">Ордер дійсний до <?= date('d.m.Y H:i', strtotime($w['expires_at'])) ?>.</p>
                 <form method="POST" class="wv-form">
                     <input type="hidden" name="csrf" value="<?= csrf_token() ?>">
-                    <textarea name="comment" placeholder="Звіт про виконання (що вилучено, кого затримано)..." required></textarea>
-                    <button type="submit" name="action" value="execute" class="wv-btn execute">
-                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
-                        Позначити як виконаний
-                    </button>
+                    <textarea name="comment" placeholder="Звіт про виконання..." required></textarea>
+                    <button type="submit" name="action" value="execute" class="wv-btn execute">Позначити як виконаний</button>
                 </form>
             </div>
         <?php endif; ?>
