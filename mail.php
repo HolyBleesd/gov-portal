@@ -638,7 +638,7 @@ function mail_preview_text(string $body): string {
     }, $body) ?? $body;
     return mb_substr(trim($preview), 0, 150);
 }
-$pageTitle = 'Емейли'; $active = 'mail'; $extraHead = '<link rel="stylesheet" href="mail-ui.css?v=20261208-case-links"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">'; require __DIR__ . '/includes/header.php';
+$pageTitle = 'Емейли'; $active = 'mail'; $extraHead = '<link rel="stylesheet" href="mail-ui.css?v=20261217-1"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">'; require __DIR__ . '/includes/header.php';
 ?>
 <main class="mail-page" style="--mail-role-seal: url('<?= htmlspecialchars($mailAgencySeal, ENT_QUOTES, 'UTF-8') ?>')">
 <header class="mail-top"><div class="mail-brand"><span class="mail-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="m3 7 9 6 9-6"/></svg></span><div><span class="mail-kicker">OFFICIAL CORRESPONDENCE · PEC</span><h1>Захищена пошта</h1><p>Внутрішня офіційна кореспонденція державного порталу</p></div></div><div class="mail-head-actions"><span class="mail-account-chip"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><strong><?= htmlspecialchars($_SESSION['username'] ?? 'Обліковий запис') ?></strong><small>PEC MAILBOX</small><span class="mail-pec-address"><?= htmlspecialchars($currentMailAddress ?: 'Адресу не призначено') ?></span></span><button class="ui-btn ui-btn-primary" type="button" onclick="openMailCompose()"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Новий лист</button></div></header>
