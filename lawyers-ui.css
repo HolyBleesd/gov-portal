@@ -243,3 +243,6 @@
 @media(max-width:980px){.law-layout{grid-template-columns:minmax(0,1fr) 320px}.law-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.law-layout{grid-template-columns:1fr}.law-form-card{position:static}.law-grid{grid-template-columns:1fr}.law-hero{align-items:flex-start;flex-direction:column}.law-hero-actions{align-items:flex-start}.law-count{align-self:flex-start}}
 @media(max-width:480px){.law-page{padding-inline:10px}.law-tools{align-items:stretch}.law-tools>*{width:100%}.law-tools input[type=search]{min-width:0}}
+
+.law-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}.law-metrics>div{display:grid;gap:5px;padding:15px 16px;border:1px solid var(--border-light);border-radius:12px;background:var(--bg-panel)}.law-metrics span{color:var(--text-muted);font-size:.68rem;font-weight:700}.law-metrics strong{color:var(--text-main);font-size:1.75rem;font-weight:850;font-variant-numeric:tabular-nums}.law-metrics .is-pending{border-color:rgba(193,151,73,.3);background:rgba(193,151,73,.06)}.law-metrics .is-pending strong{color:#b18437}
+@media(max-width:700px){.law-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
