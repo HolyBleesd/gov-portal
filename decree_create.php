@@ -191,6 +191,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check($_POST['csrf'] ?? null))
         if($docType==='motion'){$motionSignerIds=array_values(array_unique(array_filter(array_map('intval',array_merge(usersWithPermission($pdo,'can_judge_cases'),usersWithPermission($pdo,'can_review_court_motions'))))));if(!$motionSignerIds)$errorMsg='Немає користувачів із дозволом розглядати судові клопотання.';}
 
         if ($errorMsg === '' && $title !== '' && $body !== '') {
+            try {
+            if (!$pdo->inTransaction()) $pdo->beginTransaction();
             $stmt = $pdo->prepare("INSERT INTO decrees (agency_slug, doc_type, classification, author_id, title, number, body, file_path, court_docket_id, criminal_case_id, prosecutor_complaint_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)");
             $stmt->execute([$documentSlug, $docType, $classification, $_SESSION['user_id'], $title, $number, $body, $file_path, $courtDocketId, $criminalCaseId, $prosecutorComplaintId]);
             $newId = (int)$pdo->lastInsertId();
@@ -208,8 +210,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check($_POST['csrf'] ?? null))
                 }
             }
             log_activity($pdo, $_SESSION['user_id'], 'created', $newId, "Документ: $title", 'decree');
+            if ($pdo->inTransaction()) $pdo->commit();
             header("Location: decree_agency.php?slug=" . urlencode($slug) . ($ministrySlug !== '' ? '&ministry=' . urlencode($ministrySlug) : ''));
             exit;
+            } catch (Throwable $creationError) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                error_log('Decree creation failed: '.$creationError->getMessage().' in '.$creationError->getFile().':'.$creationError->getLine());
+                $errorMsg = 'Не вдалося завершити реєстрацію постанови. Зміни скасовано. Перевірте журнал помилок сервера.';
+            }
         } elseif ($errorMsg === '') {
             $errorMsg = 'Заповніть заголовок і текст.';
         }
