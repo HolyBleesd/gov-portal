@@ -117,3 +117,25 @@
 @media(max-width:1050px){.ia-grid{grid-template-columns:1fr}.ia-items{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.ia-hero{align-items:flex-start;flex-direction:column}.ia-kpis{width:100%;max-width:none;grid-template-columns:1fr}.ia-overview-title{align-items:stretch;flex-direction:column}.ia-quick-search{width:100%}.ia-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ia-items{grid-template-columns:1fr}}
 @media(max-width:480px){.ia-page{padding-inline:10px}.ia-metric-grid{gap:7px}.ia-metric{padding:11px}.ia-item-summary{gap:8px;padding:11px}.ia-summary-main small{font-size:.52rem}.ia-item-details{padding:15px}.ia-filter-row{gap:5px}.ia-filter-row button{padding:5px 8px;font-size:.64rem}}
+
+
+/* GOVERNMENT design-system alignment: charcoal + royal blue */
+.ia-hero{background:radial-gradient(circle at 88% 12%,var(--accent-soft-2),transparent 34%),linear-gradient(115deg,var(--navy),var(--navy-2));border-color:var(--border-default);box-shadow:var(--shadow-md)}
+.ia-hero:after{color:var(--accent-light);opacity:.11}
+.ia-hero p{color:var(--on-navy-muted)}
+.ia-kpis span{border-color:rgba(255,255,255,.12);background:rgba(255,255,255,.055);color:var(--on-navy)}
+.ia-overview{background:var(--bg-panel);border-color:var(--border-light);box-shadow:var(--shadow-sm)}
+.ia-eyebrow{color:var(--accent-light)}
+.ia-metric{background:var(--bg-card);border-color:var(--border-light);box-shadow:var(--shadow-sm)}
+.ia-metric strong{color:var(--text-main)}
+.ia-filter-row button:hover,.ia-filter-row button.active{border-color:var(--accent-primary);background:var(--accent-soft);color:var(--accent-primary)}
+.ia-card{background:var(--bg-panel);border-color:var(--border-light);box-shadow:var(--shadow-sm)}
+.ia-item{background:var(--bg-card);border-color:var(--border-light)}
+.ia-summary-icon{border-color:var(--accent-ring);background:var(--accent-soft);color:var(--accent-light)}
+.ia-item-summary:hover{background:var(--bg-card-hover)}
+.ia-item-details{background:#fff;color:#1c1c1e}
+.ia-item-details p,.ia-item-details h3,.ia-item-details .ia-meta{color:#3a3a3e}
+.ia-item-details .ia-document-brand-copy strong{color:#1c1c1e}
+.ia-item-details .ia-actions .ia-btn{background:var(--accent-primary);color:#fff}
+.ia-alert{border:1px solid var(--success-line);background:var(--success-soft);color:var(--success-primary)}
+.ia-alert.error{border-color:var(--danger-line);background:var(--danger-soft);color:var(--danger-primary)}
