@@ -565,6 +565,8 @@ const templateRuntimeVars = <?= json_encode([
     'date_time' => $todayDateTime,
     'officer_name' => $currentUser['username'] ?? '',
     'author_name' => $currentUser['username'] ?? '',
+    'agency_name' => $meta['title'] ?? $agency['title'] ?? '',
+    'role_name' => $roleName,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
 const casePicker=document.getElementById('linkedCasePicker');
 if(casePicker){
