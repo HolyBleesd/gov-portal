@@ -131,6 +131,9 @@ $builtInTemplates = [
     ],
 ];
 $templates = $builtInTemplates[$documentSlug] ?? [];
+if ($documentSlug === 'gov_ministry_justice' && !empty($builtInTemplates['prosecutor'])) {
+    $templates = array_merge($templates, $builtInTemplates['prosecutor']);
+}
 try {
     $stmt = $pdo->prepare("SELECT * FROM document_templates WHERE agency_slug = ? ORDER BY name ASC");
     $stmt->execute([$documentSlug]);
