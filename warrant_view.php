@@ -258,7 +258,7 @@ require 'includes/header.php';
             <?php endif; ?>
 
             <div class="wv-doc-head">
-                <?php if ($warrantSeal !== ''): ?><img src="<?= htmlspecialchars($warrantSeal, ENT_QUOTES, 'UTF-8') ?>" alt="Печатка <?= htmlspecialchars($warrantIssuerMeta['title'] ?? 'уповноваженого органу', ENT_QUOTES, 'UTF-8') ?>"><?php endif; ?>
+                <?php if ($warrantSeal !== ''): ?><img src="<?= htmlspecialchars($warrantSeal, ENT_QUOTES, 'UTF-8') ?>" alt="Печатка <?= htmlspecialchars($courtMeta['title'] ?? 'Суд', ENT_QUOTES, 'UTF-8') ?>"><?php endif; ?>
                 <h2><?= htmlspecialchars($warrantIssuerTitle, ENT_QUOTES, 'UTF-8') ?></h2>
                 <p><?= htmlspecialchars($warrantIssuerSubtitle, ENT_QUOTES, 'UTF-8') ?></p>
             </div>
