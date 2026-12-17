@@ -253,3 +253,6 @@ body.mail-page-active .mail-thread-item .mail-recipient-status>summary{border-ra
 .mail-panel-count.mail-pec-note{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid rgba(67,201,149,.22);border-radius:7px;background:rgba(67,201,149,.07);color:#75d8b2;font-size:9px;font-weight:750}
 .mail-page .mail-empty{min-height:300px}
 @media(max-width:720px){.mail-top{align-items:flex-start;flex-direction:column}.mail-head-actions{width:100%;justify-content:space-between}.mail-account-chip{max-width:calc(100% - 130px)}.mail-pec-address{max-width:180px}}
+
+.mail-pec-disclaimer{display:flex;align-items:center;gap:10px;flex:none;padding:9px 12px;border:1px solid rgba(215,173,100,.18);border-radius:9px;background:rgba(215,173,100,.045);color:#aab4c3;font-size:10px;line-height:1.5}.mail-pec-disclaimer strong{flex:none;color:#d7ad64;font-size:9px;letter-spacing:.12em}.mail-pec-disclaimer span{min-width:0}
+@media(max-width:600px){.mail-pec-disclaimer{align-items:flex-start;flex-direction:column;gap:3px}}
