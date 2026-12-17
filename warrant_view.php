@@ -26,15 +26,14 @@ $stmt = $pdo->prepare("SELECT w.*,
 $stmt->execute([$id]);
 $w = $stmt->fetch();
 if (!$w) { die("Ордер не знайдено."); }
-$warrantIssuerSlug = !empty($w['prosecutor_id']) ? 'prosecutor' : 'court';
-$warrantIssuerMeta = agency_meta($warrantIssuerSlug);
-$warrantIssuerTitle = $warrantIssuerSlug === 'prosecutor'
-    ? 'OFFICE OF THE PROSECUTOR OF SAN-ANDREAS'
-    : 'COURT OF SAN-ANDREAS';
-$warrantIssuerSubtitle = $warrantIssuerSlug === 'prosecutor'
-    ? 'PROSECUTORIAL WARRANT AUTHORIZATION'
-    : 'JUDICIAL WARRANT AUTHORIZATION';
-$warrantSeal = (string)($warrantIssuerMeta['seal'] ?? '');
+// Печатки беруться з тих самих метаданих відомств, що й у розділі «Постанови».
+$prosecutorMeta = agency_meta('prosecutor');
+$courtMeta = agency_meta('court');
+$prosecutorSeal = (string)($prosecutorMeta['seal'] ?? '');
+$courtSeal = (string)($courtMeta['seal'] ?? '');
+$warrantIssuerTitle = 'COURT OF SAN-ANDREAS';
+$warrantIssuerSubtitle = 'JUDICIAL WARRANT AUTHORIZATION';
+$warrantSeal = $courtSeal;
 $caseReadOnly = ($w['case_status'] ?? null) === 'closed';
 
 $currentUid = (int)$_SESSION['user_id'];
@@ -147,12 +146,8 @@ require 'includes/header.php';
     .wv-doc-border { position: absolute; inset: 15px; border: 2px solid #1a1a1a; pointer-events: none; z-index: 1; }
     .wv-doc-border::before { content: ''; position: absolute; inset: 6px; border: 1px solid #C9962B; }
     
-    .wv-doc-watermark {
-        position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-35deg);
-        font-size: 9rem; font-weight: 900; color: rgba(0,0,0,0.03);
-        pointer-events: none; text-transform: uppercase; white-space: nowrap;
-        z-index: 0; letter-spacing: 10px; font-family: sans-serif;
-    }
+    /* Прибрано великий чорний напис-підкладку, який перекривав текст ордера. */
+    .wv-doc-watermark { display: none !important; }
 
     .wv-doc-head { text-align: center; position: relative; z-index: 2; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #ccc; }
     .wv-doc-head img { width: 90px; height: 90px; object-fit: contain; margin-bottom: 15px; }
@@ -181,8 +176,10 @@ require 'includes/header.php';
     .wv-doc-sign .sig-img-wrap img { max-height: 50px; max-width: 200px; object-fit: contain; }
     .wv-doc-sign .name { font-size: 16px; font-weight: 700; border-bottom: 1px solid #333; padding-bottom: 5px; min-width: 220px; display: inline-block; font-family: 'Times New Roman', serif; }
     
-    .wv-doc-stamp { position: relative; text-align: right; }
-    .wv-doc-stamp img { width: 140px; height: 140px; object-fit: contain; transform: rotate(-8deg); opacity: 0.9; mix-blend-mode: multiply; }
+    .wv-doc-stamp-group { display:flex; align-items:flex-end; justify-content:flex-end; gap:14px; flex-wrap:wrap; }
+    .wv-doc-stamp { position:relative; display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; }
+    .wv-doc-stamp img { width:112px; height:112px; object-fit:contain; transform:rotate(-7deg); opacity:.92; mix-blend-mode:multiply; }
+    .wv-doc-stamp span { max-width:130px; font:700 9px/1.3 Inter,sans-serif; letter-spacing:.6px; color:#555; text-transform:uppercase; }
     
     /* Статус-печатка (якщо виконано/відхилено) */
     .wv-status-stamp {
@@ -252,7 +249,7 @@ require 'includes/header.php';
         <!-- БЛАНК -->
         <article class="wv-document" id="warrantToCopy">
             <div class="wv-doc-border"></div>
-            <div class="wv-doc-watermark"><?= $warrantIssuerSlug === 'prosecutor' ? 'PROSECUTOR' : 'COURT' ?></div>
+
             
             <?php if ($w['status'] === 'executed'): ?>
                 <div class="wv-status-stamp executed">EXECUTED</div>
@@ -327,11 +324,20 @@ require 'includes/header.php';
                         </div>
                     <?php endif; ?>
                 </div>
-                <?php if ($w['judge_name'] || $w['pros_name']): ?>
-                <div class="wv-doc-stamp">
-                    <img src="<?= htmlspecialchars($warrantSeal, ENT_QUOTES, 'UTF-8') ?>" alt="Печатка <?= htmlspecialchars($warrantIssuerMeta['title'] ?? 'уповноваженого органу', ENT_QUOTES, 'UTF-8') ?>">
+                <div class="wv-doc-stamp-group">
+                    <?php if (!empty($w['prosecutor_id']) && $prosecutorSeal !== ''): ?>
+                        <div class="wv-doc-stamp prosecutor">
+                            <img src="<?= htmlspecialchars($prosecutorSeal, ENT_QUOTES, 'UTF-8') ?>" alt="Печатка прокуратури">
+                            <span><?= htmlspecialchars($prosecutorMeta['title'] ?? 'Прокуратура', ENT_QUOTES, 'UTF-8') ?></span>
+                        </div>
+                    <?php endif; ?>
+                    <?php if (!empty($w['judge_id']) && $courtSeal !== ''): ?>
+                        <div class="wv-doc-stamp court">
+                            <img src="<?= htmlspecialchars($courtSeal, ENT_QUOTES, 'UTF-8') ?>" alt="Печатка суду">
+                            <span><?= htmlspecialchars($courtMeta['title'] ?? 'Суд', ENT_QUOTES, 'UTF-8') ?></span>
+                        </div>
+                    <?php endif; ?>
                 </div>
-                <?php endif; ?>
             </div>
         </article>
 
