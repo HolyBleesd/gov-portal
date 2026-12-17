@@ -367,7 +367,7 @@ $registryStats = $pdo->query("SELECT
 $users = $canManageRegistry ? $pdo->query('SELECT id,username FROM users ORDER BY username LIMIT 500')->fetchAll() : [];
 $active = 'lawyers';
 $pageTitle = 'Реєстр адвокатів';
-$extraHead = '<link rel="stylesheet" href="lawyers-ui.css?v=20261206-20">';
+$extraHead = '<link rel="stylesheet" href="lawyers-ui.css?v=20261217-1">';
 require __DIR__ . '/includes/header.php';
 ?>
 <main class="law-page">
