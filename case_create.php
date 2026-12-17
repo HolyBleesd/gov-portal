@@ -135,6 +135,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check($_POST['csrf'] ?? null))
     }
 
     if ($object_name && $subject_name && $articles && $errorMsg === '') {
+        if (!$pdo->inTransaction()) $pdo->beginTransaction();
+        try {
         $stmt = $pdo->prepare("INSERT INTO criminal_cases (case_number, classification, template_type, object_name, object_org, subject_name, articles, preamble, fabula, investigation, motivation, request, author_id, court_docket_id, prosecutor_complaint_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
         $stmt->execute([$case_number, $classification, $template_type, $object_name, $object_org, $subject_name, $articles, $preamble, $fabula, $investigation, $motivation, $request, $_SESSION['user_id'], $petitionId ?: null, $complaintId ?: null]);
         $newId = (int)$pdo->lastInsertId();
@@ -162,10 +164,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_check($_POST['csrf'] ?? null))
         if ($pdo->inTransaction()) $pdo->commit();
         header("Location: case_view.php?id=" . $newId);
         exit;
+        } catch (Throwable $creationError) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('Criminal case creation failed: '.$creationError->getMessage().' in '.$creationError->getFile().':'.$creationError->getLine());
+            $errorMsg = 'Не вдалося завершити реєстрацію справи. Зміни скасовано; перевірте журнал помилок або повторіть спробу.';
+        }
     } else {
         if ($errorMsg === '') $errorMsg = 'Заповніть обов\'язкові поля.';
+        if ($pdo->inTransaction()) $pdo->rollBack();
     }
-    if ($pdo->inTransaction()) $pdo->rollBack();
 }
 
 $currentSlug = agency_slug_for_user($pdo, $_SESSION['user_id']);
